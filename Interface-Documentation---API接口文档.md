@@ -18,6 +18,8 @@
 #define LENGTH_PRESERVE_SIZE 16
 ```
 
+---
+
 ### MESSAGE_MAX_SIZE
 
 忽略，库的内部值，指明在 text over LAN 传输的数据中，包体最大是多大。既然他是由 16 字节所表示的无符号整数，最大就是 2 的 16 次方-1 字节
@@ -26,6 +28,8 @@
 #define MESSAGE_MAX_SIZE ((2 << (LENGTH_PRESERVE_SIZE - 1)) - 1)
 ```
 
+---
+
 ### airx service 结构体
 
 对于调用方来说，持有指针即可，不必知道结构体里面的具体内容
@@ -33,6 +37,8 @@
 ```c
 typedef struct AirXService AirXService;
 ```
+
+---
 
 ### airx_version 函数
 
@@ -53,6 +59,8 @@ if aix_version() > 20230000 {
 }
 ```
 
+---
+
 ### airx_is_first_run 函数
 
 在每次你的程序冷启动时，仅第一次调用此函数会得到 true，后续都会得到 false。只有你的程序完全关闭（连进程都结束了），再重新打开时，它才会再一次返回 true
@@ -62,6 +70,8 @@ if aix_version() > 20230000 {
 ```c
 bool airx_is_first_run(void);
 ```
+
+---
 
 ### airx_create 函数
 
@@ -80,6 +90,8 @@ struct AirXService *airx_create(
 
 仅仅是创建对象，而并没有启动服务。
 
+---
+
 ### airx_restore 函数
 
 以防调用方忘了保存 `airx_create` 的返回值，这个函数可以返回上一次创建的 `AirXService` 对象的指针。
@@ -90,6 +102,8 @@ struct AirXService *airx_create(
 struct AirXService *airx_restore(void);
 ```
 
+---
+
 ### airx_lan_discovery_service 函数
 
 阻塞式的启动发现服务，这个服务会在局域网内广播自己的存在，以便其他 airx 可以发现自己。
@@ -98,28 +112,34 @@ struct AirXService *airx_restore(void);
 
 调用方应当在新线程中调用此函数，以免阻塞主线程。
 
+注意第二个参数，这是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也不可以传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
+
 ```c
-void airx_lan_discovery_service(struct AirXService *airx_ptr);
+void airx_lan_discovery_service(struct AirXService *airx_ptr, bool (*should_interrupt)(void));
 ```
+
+---
 
 ### airx_lan_discovery_service_async 函数
 
-不推荐使用。和上面的区别在于，这个函数自动在新线程中调用 `airx_lan_discovery_service`，使得调用方不需要自己再开新线程。但是这样做的代价是无法控制线程的生命周期（无法决定它什么时候结束），所以不推荐使用。
-
-设计这个函数也是为了 electron 的演示项目，因为 electron 的主线程是 nodejs，而它无法开新线程，所以只能用这个函数。
+和上面的区别在于，这个函数自动在新线程中调用 `airx_lan_discovery_service`，使得调用方不需要自己再开新线程。
 
 ```c
-
-void airx_lan_discovery_service_async(struct AirXService *airx_ptr);
+void airx_lan_discovery_service_async(struct AirXService *airx_ptr, bool (*should_interrupt)(void));
 ```
+
+---
 
 ### airx_text_service 函数
 
 阻塞式的启动文本服务，这个服务会在局域网内监听其他 airx 的文本消息。
 
 ```c
-
-void airx_text_service(struct AirXService *airx_ptr, void (*callback)(const char *));
+void airx_text_service(
+    struct AirXService *airx_ptr,
+    void (*callback)(const char*),
+    bool (*should_interrupt)(void)
+);
 ```
 
 建议在通过 `airx_create` 得到指针后，随即也调用此函数。
@@ -150,13 +170,23 @@ private void OnTextReceived(char[] text)
 }
 ```
 
+注意此函数的第三个参数，这也是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也不可以传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
+
+---
+
 ### airx_text_service_async 函数
 
-不推荐使用。和上面的区别在于，这个函数自动在新线程中调用 `airx_text_service`，使得调用方不需要自己再开新线程。但是这样做的代价是无法控制线程的生命周期（无法决定它什么时候结束），所以不推荐使用。
+和上面的区别在于，这个函数自动在新线程中调用 `airx_text_service`，使得调用方不需要自己再开新线程。
 
 ```c
-void airx_text_service_async(struct AirXService *airx_ptr, void (*callback)(const char *));
+void airx_text_service_async(
+    struct AirXService *airx_ptr,
+    void (*callback)(const char*),
+    bool (*should_interrupt)(void)
+);
 ```
+
+---
 
 ### airx_lan_broadcast 函数
 
@@ -170,6 +200,8 @@ bool airx_lan_broadcast(struct AirXService *airx_ptr);
 
 其实本该不是如此频繁的，这算是初期设计，后续一定会改进成按需调用。
 
+---
+
 ### airx_start_auto_broadcast 函数
 
 不推荐使用。和上面的区别在于，这个函数自动在新线程中周期性地调用 `airx_lan_broadcast`，使得调用方不需要自己再开新线程。但是这样做的代价是无法控制线程的生命周期（无法决定它什么时候结束），所以不推荐使用。
@@ -177,6 +209,8 @@ bool airx_lan_broadcast(struct AirXService *airx_ptr);
 ```c
 void airx_start_auto_broadcast(struct AirXService *airx_ptr);
 ```
+
+---
 
 ### airx_get_peers 函数
 
@@ -210,6 +244,8 @@ C#
 char[] buffer = new char[2048];
 ```
 
+---
+
 ### airx_send_text 函数
 
 用 TCP 协议发送文本消息给指定的 IP 地址。如果对方也运行着 airx，那么对方的 `airx_text_service` 的回调函数会被调用。
@@ -217,6 +253,8 @@ char[] buffer = new char[2048];
 ```c
 void airx_send_text(struct AirXService *airx_ptr, const char *host, char *text);
 ```
+
+---
 
 ### airx_broadcast_text 函数
 
