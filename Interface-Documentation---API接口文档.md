@@ -131,18 +131,21 @@ void airx_text_service(struct AirXService *airx_ptr, void (*callback)(const char
 Swift
 
 ```swift
-func onTextReceived(text: String) {
-    print("好耶，来消息啦！消息内容是: \(text)")
-    // 想辙给text放进剪贴板，实现复制
+func callback(s: UnsafePointer<CChar>?) {
+    if let s {
+        print("好耶，来消息啦：")
+        print(String(cString: s))
+    }
 }
 ```
 
 C#
 
 ```csharp
-private void OnTextReceived(string text)
+private void OnTextReceived(char[] text)
 {
-    Console.WriteLine("好耶，来消息啦！消息内容是: " + text);
+    Console.WriteLine("好耶，来消息啦：");
+    Console.WriteLine(text);
     // 想辙给text放进剪贴板，实现复制
 }
 ```
