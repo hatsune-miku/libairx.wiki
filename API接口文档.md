@@ -1,12 +1,10 @@
-# libairx 接口文档
+# libairx API Documentation
+
+English Version: [API Documentation]() (Not ready yet)
 
 ---
 
 这个文档将对 libairx 的导出接口 ([bridge/bridge.h](https://github.com/hatsune-miku/libairx/blob/lib/bridge/bridge.h)) 进行一一解释
-
-我们项目所用语言（C#和 Swift 和 Java）都具有调用（C 头文件 + 链接库）的组合的能力
-
-### **过段时间会随附 Swift 和 C# 分别调用全套流程的示例代码，方便直接粘贴使用**
 
 ## 全局基本定义
 
@@ -42,7 +40,7 @@ typedef struct AirXService AirXService;
 
 ### airx_version 函数
 
-返回一个 2023 开头的整数，代表 libairx 的版本号。这个函数主要用于判断你的程序是否成功地和库对接上了。
+返回一个形似 2023XXXX 的整数，代表 libairx 的版本号。这个函数主要用于判断你的程序是否成功地和库对接上了。
 
 ```c
 int32_t airx_version(void);
@@ -84,11 +82,14 @@ struct AirXService *airx_create(
     uint16_t discovery_service_server_port,  /* 发现服务的服务端端口，可取9818 */
     uint16_t discovery_service_client_port,  /* 发现服务的客户端端口，推荐取0 */
     char *text_service_listen_addr,          /* LAN文本服务的绑定地址，推荐"0.0.0.0" */
-    uint16_t text_service_listen_port        /* 文本服务的服务端端口，可取9819，不要和发现服务冲突 */
+    uint16_t text_service_listen_port        /* 文本服务的服务端端口，可取9819，不要和发现服务冲突 */,
+    uint8_t group_identity                   /* 组标识，用于区分不同的组，范围0~255 */
 )
 ```
 
-仅仅是创建对象，而并没有启动服务。
+其中 `group_identity` 代表组标识，在同一子网中，只有组标识相同的设备才能互相发现、从而互相同步剪贴板。最热闹的组大概是 `0`。
+
+注意这一步仅仅是创建了对象，而并没有启动服务。
 
 ---
 
@@ -106,17 +107,21 @@ struct AirXService *airx_restore(void);
 
 ### airx_lan_discovery_service 函数
 
-阻塞式的启动发现服务，这个服务会在局域网内广播自己的存在，以便其他 airx 可以发现自己。
+在当前线程启动发现服务，这个服务会在局域网内广播自己的存在，以便其他 airx 可以发现自己。
 
 建议在通过 `airx_create` 得到指针后，随即就调用此函数。
 
 调用方应当在新线程中调用此函数，以免阻塞主线程。
 
-注意第二个参数，这是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也不可以传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
+注意第二个参数，这是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也**不可以**传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
 
 ```c
 void airx_lan_discovery_service(struct AirXService *airx_ptr, bool (*should_interrupt)(void));
 ```
+
+libairx 会在每当新设备发现出现 timeout 的空当时调用 `should_interrupt`，基本上一秒一次。当 `should_interrupt` 返回 `true` 时，服务会中断，然后`airx_lan_discovery_service` 函数会立刻返回。
+
+如果服务过程中遇到 `recv` 操作出错，会立刻返回。
 
 ---
 
@@ -128,11 +133,13 @@ void airx_lan_discovery_service(struct AirXService *airx_ptr, bool (*should_inte
 void airx_lan_discovery_service_async(struct AirXService *airx_ptr, bool (*should_interrupt)(void));
 ```
 
+所开的线程和 `airx_lan_discovery_service` 有一样的结束条件。
+
 ---
 
 ### airx_text_service 函数
 
-阻塞式的启动文本服务，这个服务会在局域网内监听其他 airx 的文本消息。
+在当前线程启动文本服务，这个服务会在局域网内监听其他 airx 的文本消息。
 
 ```c
 void airx_text_service(
@@ -146,31 +153,13 @@ void airx_text_service(
 
 调用方应当在另一个新线程中调用此函数，以免阻塞主线程和上述发现服务。
 
-注意此函数的第二个参数，这是一个回调函数，当有其他 airx 发送文本消息时，会调用此函数。这个回调函数应当由调用方来实现：
+注意此函数的第二个参数，这是一个回调函数，当有其他 airx 发送文本消息时，会调用此函数。这个回调函数应当由调用方来实现。哪怕调用方不需要这个功能，也**不可以**传入 `NULL`，而是应当传入一个空函数。
 
-Swift
+注意此函数的第三个参数，这也是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也**不可以**传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
 
-```swift
-func callback(s: UnsafePointer<CChar>?) {
-    if let s {
-        print("好耶，来消息啦：")
-        print(String(cString: s))
-    }
-}
-```
+libairx 会在每当新设备发现出现 timeout 的空当时调用 `should_interrupt`，基本上一秒一次。当 `should_interrupt` 返回 `true` 时，服务会中断，然后`airx_text_service` 函数会立刻返回。
 
-C#
-
-```csharp
-private void OnTextReceived(char[] text)
-{
-    Console.WriteLine("好耶，来消息啦：");
-    Console.WriteLine(text);
-    // 想辙给text放进剪贴板，实现复制
-}
-```
-
-注意此函数的第三个参数，这也是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也不可以传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
+如果服务过程中遇到 `recv` 操作出错，会立刻返回。
 
 ---
 
@@ -186,29 +175,33 @@ void airx_text_service_async(
 );
 ```
 
+所开的线程和 `airx_text_service` 有一样的结束条件。
+
 ---
 
 ### airx_lan_broadcast 函数
 
 立刻在 LAN 上广播自己的存在，使得其他 airx 可以发现自己。
 
+不再推荐使用，现在调用方完全无需主动调用此函数，发现服务不再依赖频繁广播。
+
 ```c
 bool airx_lan_broadcast(struct AirXService *airx_ptr);
 ```
-
-目前来说，推荐调用方在新线程中，周期性地调用此函数，比如每隔 2 秒调用一次就不错。如果不是周期性的调用，那么*有一定可能*会导致其他后加入同一网络的 airx 无法发现自己。
-
-其实本该不是如此频繁的，这算是初期设计，后续一定会改进成按需调用。
 
 ---
 
 ### airx_start_auto_broadcast 函数
 
-不推荐使用。和上面的区别在于，这个函数自动在新线程中周期性地调用 `airx_lan_broadcast`，使得调用方不需要自己再开新线程。但是这样做的代价是无法控制线程的生命周期（无法决定它什么时候结束），所以不推荐使用。
+**非常不推荐使用。**
 
 ```c
 void airx_start_auto_broadcast(struct AirXService *airx_ptr);
 ```
+
+这个函数自动在新线程中周期性地调用 `airx_lan_broadcast`，使得调用方不需要自己再开新线程。
+
+不仅现在不再需要主动调用 `airx_lan_broadcast`，而且这个函数没有对应的结束条件，会与进程同寿，一直运行下去。重复调用还会导致多个线程同时运行，造成非常频繁的网络广播，严重浪费资源。
 
 ---
 
@@ -248,7 +241,7 @@ char[] buffer = new char[2048];
 
 ### airx_send_text 函数
 
-用 TCP 协议发送文本消息给指定的 IP 地址。如果对方也运行着 airx，那么对方的 `airx_text_service` 的回调函数会被调用。
+发送文本消息给指定的 IP 地址。如果对方也运行着 airx，那么对方的 `airx_text_service` 的回调函数会被调用。
 
 ```c
 void airx_send_text(struct AirXService *airx_ptr, const char *host, char *text);
@@ -258,7 +251,7 @@ void airx_send_text(struct AirXService *airx_ptr, const char *host, char *text);
 
 ### airx_broadcast_text 函数
 
-用 TCP 协议依次给所有已经发现的 IP 地址（总是和 `airx_get_peers` 的名单一样）发送文本消息。如果对方也运行着 airx，那么对方的 `airx_text_service` 的回调函数会被调用。
+依次给所有已经发现的 IP 地址（总是和 `airx_get_peers` 的名单一样）发送文本消息。如果对方也运行着 airx，那么对方的 `airx_text_service` 的回调函数会被调用。
 
 一般推荐使用这个而非上面那个，因为上面那个需要手动指定 IP 地址，而这个不需要，直接群发。
 
