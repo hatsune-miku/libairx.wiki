@@ -38,6 +38,8 @@ typedef struct AirXService AirXService;
 
 ---
 
+## API 定义
+
 ### airx_version 函数
 
 返回一个形似 2023XXXX 的整数，代表 libairx 的版本号。这个函数主要用于判断你的程序是否成功地和库对接上了。
