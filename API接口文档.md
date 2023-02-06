@@ -159,7 +159,7 @@ void airx_text_service(
 
 注意此函数的第三个参数，这也是一个回调函数，返回一个布尔类型，用于判断是否应该中断服务。哪怕调用方不需要这个功能，也**不可以**传入 `NULL`，而是应当传入一个总是返回 `true` 的函数。
 
-libairx 会在每当新设备发现出现 timeout 的空当时调用 `should_interrupt`，基本上一秒一次。当 `should_interrupt` 返回 `true` 时，服务会中断，然后`airx_text_service` 函数会立刻返回。
+libairx 会在每当 `recv` 操作出现 timeout 的空当时调用 `should_interrupt`，基本上一秒一次。当 `should_interrupt` 返回 `true` 时，服务会中断，然后`airx_text_service` 函数会立刻返回。
 
 如果服务过程中遇到 `recv` 操作出错，会立刻返回。
 
